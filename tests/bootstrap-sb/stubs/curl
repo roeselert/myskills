@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Test stub for curl. Records argv, simulates download output/failures/signals.
+set -u
+
+log="${STUB_CURL_LOG:?STUB_CURL_LOG is not set}"
+count_file="${STUB_CURL_COUNT:?STUB_CURL_COUNT is not set}"
+
+printf 'call\n' >> "$count_file"
+{
+  printf '### CALL ###\n'
+  for arg in "$@"; do
+    printf '%s\n' "$arg"
+  done
+} >> "$log"
+
+out=""
+prev=""
+for arg in "$@"; do
+  if [ "$prev" = "-o" ] || [ "$prev" = "--output" ]; then
+    out="$arg"
+  fi
+  prev="$arg"
+done
+
+signal="${FAKE_CURL_SIGNAL:-}"
+if [ -n "$out" ]; then
+  if [ -n "$signal" ]; then
+    # Simulate a partially downloaded archive left behind when interrupted.
+    printf 'partial-archive-content\n' > "$out"
+  elif [ -n "${FAKE_CURL_EXIT:-}" ] && [ "${FAKE_CURL_EXIT:-0}" -ne 0 ]; then
+    printf 'partial-archive-content\n' > "$out"
+  elif [ "${FAKE_CURL_EMPTY:-0}" = "1" ]; then
+    : > "$out"
+  else
+    printf 'fake-archive-content\n' > "$out"
+  fi
+fi
+
+if [ -n "$signal" ]; then
+  case "$signal" in
+    TERM) kill -TERM "$PPID" ;;
+    INT) kill -INT "$PPID" ;;
+    *)
+      printf 'stub curl: unknown FAKE_CURL_SIGNAL: %s\n' "$signal" >&2
+      exit 90
+      ;;
+  esac
+  exit 1
+fi
+
+if [ -n "${FAKE_CURL_EXIT:-}" ] && [ "${FAKE_CURL_EXIT:-0}" -ne 0 ]; then
+  exit "$FAKE_CURL_EXIT"
+fi
+
+exit 0

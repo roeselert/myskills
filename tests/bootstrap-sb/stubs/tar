@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Test stub for tar. Records argv, simulates extraction success/failures.
+set -u
+
+log="${STUB_TAR_LOG:?STUB_TAR_LOG is not set}"
+count_file="${STUB_TAR_COUNT:?STUB_TAR_COUNT is not set}"
+
+printf 'call\n' >> "$count_file"
+{
+  printf '### CALL ###\n'
+  for arg in "$@"; do
+    printf '%s\n' "$arg"
+  done
+} >> "$log"
+
+staging=""
+archive=""
+prev=""
+for arg in "$@"; do
+  if [ "$prev" = "-C" ]; then
+    staging="$arg"
+  fi
+  if [ "$prev" = "-xzf" ] || [ "$prev" = "--file" ] || [ "$prev" = "-f" ]; then
+    archive="$arg"
+  fi
+  prev="$arg"
+done
+# The archive path is recorded in argv; keeping the variable assigned documents
+# the parsed extraction shape without needing real archive contents.
+: "$archive"
+
+if [ "${FAKE_MISSING_ROOT:-0}" = "1" ]; then
+  if [ -n "$staging" ]; then
+    mkdir -p "$staging/unexpected-root"
+    printf 'wrong-root\n' > "$staging/unexpected-root/README.md"
+  fi
+  exit 0
+fi
+
+app="${FAKE_APP_NAME:-}"
+if [ -n "$staging" ] && [ -n "$app" ]; then
+  mkdir -p "$staging/$app/src/main/java"
+  printf 'staged-app\n' > "$staging/$app/pom.xml"
+  printf 'marker\n' > "$staging/$app/src/main/java/Marker.java"
+fi
+
+if [ -n "${FAKE_TAR_SIGNAL:-}" ]; then
+  case "$FAKE_TAR_SIGNAL" in
+    TERM) kill -TERM "$PPID" ;;
+    INT) kill -INT "$PPID" ;;
+    *)
+      printf 'stub tar: unknown FAKE_TAR_SIGNAL: %s\n' "$FAKE_TAR_SIGNAL" >&2
+      exit 90
+      ;;
+  esac
+  exit 1
+fi
+
+if [ -n "${FAKE_TAR_EXIT:-}" ] && [ "${FAKE_TAR_EXIT:-0}" -ne 0 ]; then
+  exit "$FAKE_TAR_EXIT"
+fi
+
+exit 0
